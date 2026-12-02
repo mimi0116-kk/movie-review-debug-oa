@@ -17,6 +17,11 @@ describe('POST /movies/:movieId/reviews', () => {
     assert.equal(app.locals.store.reviews.length, 1);
     assert.equal(res.body.movieId, 'movie-1');
     assert.equal(res.body.userId, 'alice');
+    assert.deepEqual(res.body, {
+      id: '1', movieId: 'movie-1', userId: 'alice',
+      rating: 4, title: 'My review', comment: 'A lovely movie',
+    });
+    assert.deepEqual(app.locals.store.reviews[0], res.body);
     assert.equal(app.locals.store.findUser('alice').violationCount, 0);
   });
 
@@ -54,6 +59,50 @@ describe('POST /movies/:movieId/reviews', () => {
     }
     assert.equal(app.locals.store.reviews.length, 0);
     assert.equal(app.locals.store.findUser('carol').violationCount, 3);
+  });
+
+  it('前两次违规分别累计且保持未标记', async () => {
+    for (let count = 1; count <= 2; count += 1) {
+      const res = await post(app, 'spamword');
+      assert.equal(res.status, 400);
+      assert.equal(res.body.isFlagged, false);
+      assert.deepEqual(app.locals.store.findUser('alice'), {
+        id: 'alice', violationCount: count, isFlagged: false,
+      });
+      assert.equal(app.locals.store.reviews.length, 0);
+    }
+  });
+
+  it('连续违规响应仅包含各自本次命中词', async () => {
+    for (const word of ['spamword', 'badword']) {
+      const res = await post(app, word);
+      assert.equal(res.status, 400);
+      assert.deepEqual(res.body.inappropriateWords, [word]);
+    }
+    assert.equal(app.locals.store.findUser('alice').violationCount, 2);
+    assert.equal(app.locals.store.reviews.length, 0);
+  });
+
+  it('同一应用内用户的违规状态互不影响', async () => {
+    const bobBefore = structuredClone(app.locals.store.findUser('bob'));
+    const carolBefore = structuredClone(app.locals.store.findUser('carol'));
+    const res = await post(app, 'spamword', 'alice');
+    assert.equal(res.status, 400);
+    assert.equal(app.locals.store.findUser('alice').violationCount, 1);
+    assert.deepEqual(app.locals.store.findUser('bob'), bobBefore);
+    assert.deepEqual(app.locals.store.findUser('carol'), carolBefore);
+    assert.equal(app.locals.store.reviews.length, 0);
+  });
+
+  it('已标记用户提交无效字段仍返回 403', async () => {
+    const res = await request(app).post('/movies/movie-1/reviews')
+      .set('x-user-id', 'carol')
+      .send({ rating: 8, title: null, comment: null });
+    assert.equal(res.status, 403);
+    assert.deepEqual(app.locals.store.findUser('carol'), {
+      id: 'carol', violationCount: 3, isFlagged: true,
+    });
+    assert.equal(app.locals.store.reviews.length, 0);
   });
 
   it('匹配忽略大小写并按词表顺序返回', async () => {

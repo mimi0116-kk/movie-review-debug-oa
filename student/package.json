@@ -1,0 +1,20 @@
+{
+  "name": "movie-review-debug-oa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "mocha"
+  },
+  "dependencies": {
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "mocha": "12.0.3",
+    "supertest": "7.3.2"
+  }
+}
